@@ -44,14 +44,12 @@ After a 24-candle (6-hour) warmup so short- and medium-horizon indicators are di
 
 ## 4. Exit Discipline & Risk Controls
 
-Once in a position, exits are always full closes (`{"action":"sell","pct":100}`), evaluated in priority order:
+Once in a position, exits are always full closes (`{"action":"sell","pct":100}`), kept intentionally minimal to avoid churning healthy trends into 0.6% round-trip fee drag:
 
-1. **Pre-close flattening:** Any open position is sold starting at step `284` (4 steps / 1 hour before final step `287`) so fills complete cleanly before window end and avoid final-step rejection or unmonitored end-of-window gaps.
-2. **Volatility-bounded hard stop:** Exits if unrealized return from entry open drops below $-\text{clamp}(4.5 \times \text{vol}_{4\text{h}}, 1.6\%, 2.4\%)$.
-3. **Volatility-scaled trailing stop:** Tracks peak close since entry and exits on a pullback of $\text{clamp}(6.5 \times \text{vol}_{4\text{h}}, 2.4\%, 3.4\%)$ from peak close, tightened by `0.80x` once unrealized gain reaches $\ge +6.5\%$.
-4. **Confirmed trend-break exit:** After a 4-step (1-hour) grace period, exits if `ema_fast < ema_med * 0.996` with `ret_4h < -0.8%`, or if gain $< +1.5\%$ while `close < ema_med * 0.994` and 2h return $< -1.0\%$.
-5. **Stall time stop:** Exits after 24 steps (6 hours) if the trade has not cleared $+0.8\%$ (fee coverage).
-6. **Asymmetric cooldowns:** After a net profitable exit (`> +0.7%`), that asset enters an 8-step (2-hour) cooldown. After a losing exit, that asset enters a 16-step (4-hour) cooldown and a global 8-step cooldown prevents immediate re-entry into choppy whipsaw.
+1. **Volatility-bounded hard stop:** Exits if unrealized return from entry open drops below $-\text{clamp}(4.5 \times \text{vol}_{4\text{h}}, 1.6\%, 2.4\%)$.
+2. **Volatility-scaled trailing stop:** Tracks peak close since entry and exits on a pullback of $\text{clamp}(6.5 \times \text{vol}_{4\text{h}}, 2.4\%, 3.4\%)$ from peak close, tightened by `0.80x` once unrealized gain reaches $\ge +6.5\%$.
+3. **No premature time-stop, EMA-whipsaw, or early pre-close flatten:** Earlier exit experiments showed that a 6-hour stall time stop (`< +0.8%`) and short-horizon EMA pullback exits repeatedly stopped out steady bull-market winners into fee churn, while forcing pre-close flattening 4 steps early forfeited the final hour of trending moves for zero fee savings (since the ledger engine closes any open position at the final close with the exact same 0.3% fee, and the filled buy already satisfies the $\ge 1$ trade requirement). Stops continue protecting open positions through step `286`.
+4. **Asymmetric cooldowns:** After a net profitable exit (`> +0.7%`), that asset enters an 8-step (2-hour) cooldown. After a losing exit, that asset enters a 16-step (4-hour) cooldown and a global 8-step cooldown prevents immediate re-entry into choppy whipsaw.
 
 ## 5. Guaranteed Trade Eligibility Fallback
 

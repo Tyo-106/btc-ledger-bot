@@ -11,9 +11,11 @@ Strategy overview:
   breakouts require an elevated trend-quality bar. Holds at most one altcoin at
   a time, capping exposure (30%-40% of holdings) to bound worst drawdown since
   the competition score multiplies final BTC by (1 - worst drawdown).
-- Asymmetric exit discipline: tight volatility-bounded hard stop and stall time
-  stop for losers; wider volatility-scaled trailing stop and confirmed trend
-  break for winners; asymmetric cooldown after losses; and pre-close flattening.
+- Asymmetric exit discipline: tight volatility-bounded hard stop for losers and
+  wider volatility-scaled trailing stop for winners (avoiding premature time-stop
+  or intra-trend EMA whipsaw churn), with asymmetric cooldowns after exits and
+  no forced early pre-close flattening of healthy trends (since the ledger closes
+  open positions at the final close for the exact same 0.3% fee).
 - Eligibility fallback: if no high-conviction trend fires before the late-window
   safety buffer, executes a single minimum-size (20%) tightly-stopped probe on
   the strongest asset so the >=1 filled-trade bar is met with minimal risk.
@@ -45,7 +47,6 @@ HOLD_JSON = '{"action":"hold"}\n'
 # Window & scheduling constants (288 steps of 15m = 72h)
 WINDOW_STEPS = 288
 WARMUP_CANDLES = 24          # 6h minimum history so 4h & medium horizons diverge
-FLATTEN_STEP = 284           # Begin flattening 4 steps (1h) before final step 287
 NO_NEW_ENTRY_STEP = 272      # Stop opening normal trend positions 4h before end
 FALLBACK_START_STEP = 268    # Start eligibility fallback window (20 steps before end)
 FALLBACK_FORCE_STEP = 275    # Force fallback even without green bar by this step
@@ -83,8 +84,6 @@ TRAIL_MAX = 0.034            # Cap trailing stop width at 3.4%
 TRAIL_VOL_MULT = 6.5
 TRAIL_TIGHT_GAIN = 0.065     # Tighten trailing stop once unrealized gain >= 6.5%
 TRAIL_TIGHT_MULT = 0.80
-TIME_STOP_STEPS = 24         # 6h stall limit if trade has not cleared fees
-TIME_STOP_MIN_GAIN = 0.008   # Must be >= +0.8% after 6h
 WIN_COOLDOWN_STEPS = 8       # 2h cooldown after a profitable exit
 LOSS_COOLDOWN_STEPS = 16     # 4h cooldown after a losing exit (avoids chop whipsaw)
 
@@ -443,17 +442,13 @@ class BtcLedgerBot:
         return True
 
     def _should_exit(self, asset: str, st: AssetState, pos: PositionInfo, close_p: int, progress: int) -> bool:
-        # 1. Pre-close flattening
-        if progress >= FLATTEN_STEP:
-            return True
-
         gain = (close_p - pos.entry_price) / float(pos.entry_price)
         if close_p > pos.peak_close:
             pos.peak_close = close_p
         dd_from_peak = (pos.peak_close - close_p) / float(pos.peak_close)
         held_steps = progress - pos.entry_step
 
-        # Tight exit management for fallback eligibility probe
+        # 1. Tight exit management for fallback eligibility probe
         if pos.is_fallback:
             if gain >= FALLBACK_PROMOTE_GAIN and st.ema_fast > st.ema_med and st.last_ret_4h > 0.010:
                 pos.is_fallback = False
@@ -474,17 +469,6 @@ class BtcLedgerBot:
         if gain >= TRAIL_TIGHT_GAIN:
             trail *= TRAIL_TIGHT_MULT
         if dd_from_peak >= trail:
-            return True
-
-        # 4. Confirmed trend-break exit (after brief grace period)
-        if held_steps >= 4:
-            if st.ema_fast < st.ema_med * 0.996 and st.last_ret_4h < -0.008:
-                return True
-            if gain < 0.015 and close_p < st.ema_med * 0.994 and st.ret(8) < -0.010:
-                return True
-
-        # 5. Time stop if momentum stalls without clearing round-trip fee
-        if held_steps >= TIME_STOP_STEPS and gain < TIME_STOP_MIN_GAIN:
             return True
 
         return False

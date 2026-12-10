@@ -16,7 +16,7 @@ Full decision rules are documented in [STRATEGY.md](STRATEGY.md). At a high leve
 
 - **Cash-first (BTC) posture:** Stays 100% in BTC by default and deploys only when multi-horizon BTC-relative momentum (4h, 12h, 24h), EMA stack alignment, Kaufman Efficiency Ratio, and volatility/overextension filters confirm a clean trend capable of clearing the ~0.6% round-trip fee and drawdown penalty.
 - **Breadth-aware relative strength & capped sizing:** Holds at most one altcoin at a time at **30%–40%** of total holdings (40% on high-efficiency broad alt strength, 35% on standard broad confirmation, 30% on stricter lone-asset breakouts). Keeping 60%–70% in BTC bounds worst-case equity drawdown.
-- **Disciplined exits & cooldowns:** Combines a volatility-bounded hard stop (1.6%–2.4%), a volatility-scaled trailing stop (2.4%–3.4%, tightened at $\ge +6.5\%$ gain), confirmed trend-break exits, a 6-hour stall time stop, asymmetric post-trade cooldowns, and pre-close flattening at step 284.
+- **Disciplined, low-churn exits & cooldowns:** Relies strictly on a volatility-bounded hard stop (1.6%–2.4%), a volatility-scaled trailing stop (2.4%–3.4%, tightened at $\ge +6.5\%$ gain), and asymmetric post-trade cooldowns—avoiding premature time-stop/EMA whipsaw churn and letting healthy trends ride through final settlement (exact same 0.3% fee) rather than flattening 1 hour early.
 - **Minimum-risk eligibility fallback:** If no high-conviction trend fires before step 268, executes a single minimum-size (20%) tightly-stopped probe (0.5% hard stop, 2-step max hold) on the most stable, non-gapped asset using synchronized cross-asset ranking, with a late-window safety net so `>= 1` filled trade is met even in monotonic bear markets or gapped feeds.
 - **Exact ledger reconciliation:** Mirrors exact `pBTC` integer arithmetic, 30 bps fee flooring, next-open fills, and `no_candle` rejections.
 
@@ -26,6 +26,7 @@ Full decision rules are documented in [STRATEGY.md](STRATEGY.md). At a high leve
 - `STRATEGY.md` — Detailed documentation of entry signals, sizing, exit logic, and risk controls.
 - `backtest.py` — Exact integer-arithmetic local simulator matching the official `sim/btc-ledger/ledger.ts` engine (next-open fills, 0.3% fee, 20–100% order sizing, exact rational drawdown score) and baseline comparisons.
 - `test_bot.py` — Protocol, malformed-input, determinism, exact ledger-rule, adversarial fallback/gap, and 8-regime stress tests.
+- `research.py` — Anti-overfit strategy research harness (pristine baseline comparison, contiguous & rolling time-splits, circular-shifted/reversed/inverted 288-step paths, parameter sensitivity, and execution stress tests).
 - `LICENSE` — MIT License.
 
 ## How to Run
@@ -62,7 +63,7 @@ Verified bit-for-bit against both `backtest.py` and the official kit's `sim/btc-
 | --- | ---: | ---: | ---: | ---: | ---: | :---: |
 | `baseline:hold` | 1.000000 | `1000000000000` | 1.000000 | 0.000% (0 ppm) | 0 | No |
 | `baseline:momentum-py` | 0.620892 | `620892344722` | 0.787967 | 21.203% (212,032 ppm) | 440 | Yes |
-| **`bot:main.py`** | **1.012201** | **`1012200724853`** | **1.019869** | **0.752% (7,518 ppm)** | **2** | **Yes** |
+| **`bot:main.py`** | **1.014439** | **`1014438823035`** | **1.022124** | **0.752% (7,518 ppm)** | **1** | **Yes** |
 
 ## Honest Limitations
 
